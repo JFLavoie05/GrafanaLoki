@@ -1,0 +1,47 @@
+
+networks:
+  loki: {}
+
+services:
+  loki:
+    image: grafana/loki:3.1.1
+    command: -config.file=/etc/loki/local-config.yaml    
+    ports:
+      - "3100:3100"
+    networks: [loki]
+
+  promtail:
+    image: grafana/promtail:3.1.1
+    command: -config.file=/etc/promtail/config.yaml
+    volumes:
+      - "./promtail-config.yaml:/etc/promtail/config.yaml:ro"
+      - "./logs:/host_logs/api:ro"
+    networks: [loki]
+    depends_on: [loki]
+    restart: on-failure:3
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        mkdir -p /etc/grafana/provisioning/datasources
+        cat <<EOF > /etc/grafana/provisioning/datasources/ds.yaml
+        apiVersion: 1
+        datasources:
+        - name: Loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+          isDefault: true
+        EOF
+        /run.sh
+    ports:
+      - "3030:3000"
+    depends_on: [loki]
+    networks: [loki]
